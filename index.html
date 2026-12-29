@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>X O Game</title>
 <style>
-  :root { --bg:#101418; --cell:#1b222a; --text:#e8edf2; --muted:#8b98a5; --x:#4fc3f7; --o:#ffb74d; }
+  :root { --bg:#101418; --cell:#1b222a; --text:#e8edf2; --muted:#8b98a5; --x:#4fc3f7; --o:#ffd54f; }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { min-height:100vh; min-height:100dvh; display:flex; align-items:center; justify-content:center; padding:16px; background:var(--bg); color:var(--text); font-family:system-ui,sans-serif; }
   main { width:100%; max-width:360px; text-align:center; }
@@ -15,7 +15,16 @@
   #score { display:flex; justify-content:space-between; margin:16px 0; color:var(--muted); }
   #status { min-height:1.5em; margin-bottom:12px; font-size:1.2rem; }
   #board { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-  .cell { aspect-ratio:1; font-size:3.5rem; font-weight:700; }
+  .cell { aspect-ratio:1; display:grid; place-items:center; min-width:0; }
+  .cell svg { width:62%; height:62%; fill:none; stroke:currentColor; stroke-width:14; stroke-linecap:round; animation:land .4s cubic-bezier(.34,1.56,.64,1); }
+  .cell svg * { stroke-dasharray:1; animation:draw .3s ease-out backwards; }
+  .cell svg * + * { animation-delay:.15s; }
+  #flash { position:fixed; inset:0; pointer-events:none; opacity:0; }
+  #flash.X { background:#2196f3; animation:flash 1s ease-in-out; }
+  #flash.O { background:#ffd600; animation:flash 1s ease-in-out; }
+  @keyframes land { from { transform:scale(.5); } }
+  @keyframes draw { from { stroke-dashoffset:1; opacity:0; } 1% { opacity:1; } }
+  @keyframes flash { 25%,70% { opacity:.55; } 47% { opacity:.1; } }
   .cell.X { color:var(--x); }
   .cell.O { color:var(--o); }
   .cell.win { background:#2e4a3a; border-color:#66bb6a; }
@@ -31,12 +40,13 @@
   @keyframes slide { from { opacity:0; transform:translateY(24px); } }
   @keyframes pop { from { opacity:0; transform:translateY(16px) scale(.4); } }
   @media (prefers-reduced-motion: reduce) {
-    .ready .slide, .ready .cell, #loader i { animation:none; }
+    .ready .slide, .ready .cell, #loader i, .cell svg, .cell svg *, #flash { animation:none !important; }
   }
 </style>
 </head>
 <body>
 <div id="loader" role="status" aria-label="Loading"><i style="animation-delay:0.0s"></i><i style="animation-delay:0.1s"></i><i style="animation-delay:0.2s"></i><i style="animation-delay:0.1s"></i><i style="animation-delay:0.2s"></i><i style="animation-delay:0.3s"></i><i style="animation-delay:0.2s"></i><i style="animation-delay:0.3s"></i><i style="animation-delay:0.4s"></i></div>
+<div id="flash" aria-hidden="true"></div>
 <main inert>
   <h1 class="slide" style="--d:0s">X O</h1>
   <select class="slide" style="--d:.1s" id="mode" aria-label="Game mode">
@@ -54,6 +64,10 @@
 </main>
 <script>
 const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const MARKS = {
+  X: '<svg viewBox="0 0 100 100" aria-hidden="true"><path pathLength="1" d="M18 18L82 82"/><path pathLength="1" d="M82 18L18 82"/></svg>',
+  O: '<svg viewBox="0 0 100 100" aria-hidden="true"><circle pathLength="1" cx="50" cy="50" r="34" transform="rotate(-90 50 50)"/></svg>'
+};
 const $ = id => document.getElementById(id);
 let board, turn, over, timer, starter = 'X';
 let score = { X:0, O:0, D:0 };
@@ -108,6 +122,7 @@ function play(i) {
     over = true;
     score[turn]++;
     line.forEach(c => cells[c].classList.add('win'));
+    $('flash').className = turn;
   } else if (!free(board).length) {
     over = true;
     score.D++;
@@ -124,7 +139,11 @@ function queueComputer() {
 
 function render(line) {
   cells.forEach((c, i) => {
-    c.textContent = board[i];
+    // Redraw only new marks, so earlier ones don't animate again.
+    if (c.dataset.mark !== board[i]) {
+      c.dataset.mark = board[i];
+      c.innerHTML = MARKS[board[i]] || '';
+    }
     c.classList.toggle('X', board[i] === 'X');
     c.classList.toggle('O', board[i] === 'O');
     c.setAttribute('aria-label', `Cell ${i + 1}: ${board[i] || 'empty'}`);
@@ -141,6 +160,7 @@ function newRound() {
   turn = starter;
   starter = starter === 'X' ? 'O' : 'X';
   over = false;
+  $('flash').className = '';
   cells.forEach(c => c.classList.remove('win'));
   render();
   queueComputer();
