@@ -20,20 +20,34 @@
   .cell.O { color:var(--o); }
   .cell.win { background:#2e4a3a; border-color:#66bb6a; }
   .actions { display:flex; gap:8px; justify-content:center; margin-top:16px; }
+  #loader { position:fixed; inset:0; display:grid; place-content:center; grid-template-columns:repeat(3,14px); gap:6px; transition:opacity .3s, visibility .3s; }
+  #loader i { width:14px; height:14px; border-radius:4px; background:var(--x); animation:pulse .9s ease-in-out infinite; }
+  .ready #loader { opacity:0; visibility:hidden; }
+  body:not(.ready) main { visibility:hidden; }
+  .ready .slide { animation:slide .5s cubic-bezier(.22,1,.36,1) backwards; animation-delay:var(--d); }
+  .ready .cell { animation:pop .55s cubic-bezier(.34,1.56,.64,1) backwards; animation-delay:calc(.9s + var(--wave) * .12s); }
+  .done .slide, .done .cell { animation:none; }
+  @keyframes pulse { 0%,100% { transform:scale(.6); opacity:.35; } 50% { transform:scale(1); opacity:1; } }
+  @keyframes slide { from { opacity:0; transform:translateY(24px); } }
+  @keyframes pop { from { opacity:0; transform:translateY(16px) scale(.4); } }
+  @media (prefers-reduced-motion: reduce) {
+    .ready .slide, .ready .cell, #loader i { animation:none; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <h1>X O</h1>
-  <select id="mode" aria-label="Game mode">
+<div id="loader" role="status" aria-label="Loading"><i style="animation-delay:0.0s"></i><i style="animation-delay:0.1s"></i><i style="animation-delay:0.2s"></i><i style="animation-delay:0.1s"></i><i style="animation-delay:0.2s"></i><i style="animation-delay:0.3s"></i><i style="animation-delay:0.2s"></i><i style="animation-delay:0.3s"></i><i style="animation-delay:0.4s"></i></div>
+<main inert>
+  <h1 class="slide" style="--d:0s">X O</h1>
+  <select class="slide" style="--d:.1s" id="mode" aria-label="Game mode">
     <option value="two">2 players</option>
     <option value="easy">vs Computer (easy)</option>
     <option value="hard">vs Computer (unbeatable)</option>
   </select>
-  <div id="score"><span>X: <b id="sx">0</b></span><span>Draws: <b id="sd">0</b></span><span>O: <b id="so">0</b></span></div>
-  <p id="status" aria-live="polite"></p>
+  <div class="slide" style="--d:.2s" id="score"><span>X: <b id="sx">0</b></span><span>Draws: <b id="sd">0</b></span><span>O: <b id="so">0</b></span></div>
+  <p class="slide" style="--d:.3s" id="status" aria-live="polite"></p>
   <div id="board"></div>
-  <div class="actions">
+  <div class="actions slide" style="--d:.4s">
     <button id="again">New round</button>
     <button id="reset">Reset score</button>
   </div>
@@ -47,6 +61,7 @@ let score = { X:0, O:0, D:0 };
 const cells = Array.from({ length:9 }, (_, i) => {
   const b = document.createElement('button');
   b.className = 'cell';
+  b.style.setProperty('--wave', Math.floor(i / 3) + i % 3); // diagonal from top left
   b.onclick = () => {
     if (!over && !board[i] && !computerTurn()) play(i);
   };
@@ -141,6 +156,15 @@ $('again').onclick = newRound;
 $('reset').onclick = resetAll;
 $('mode').onchange = resetAll;
 newRound();
+
+// Show the loader briefly, then play the intro once.
+setTimeout(() => {
+  document.body.classList.add('ready');
+  setTimeout(() => {
+    document.body.classList.add('done');
+    document.querySelector('main').inert = false;
+  }, 2000);
+}, 900);
 </script>
 </body>
 </html>
