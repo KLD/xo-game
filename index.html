@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X O Game</title>
+<style>
+  :root { --bg:#101418; --cell:#1b222a; --text:#e8edf2; --muted:#8b98a5; --x:#4fc3f7; --o:#ffb74d; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { min-height:100vh; min-height:100dvh; display:flex; align-items:center; justify-content:center; padding:16px; background:var(--bg); color:var(--text); font-family:system-ui,sans-serif; }
+  main { width:100%; max-width:360px; text-align:center; }
+  h1 { margin-bottom:16px; }
+  select, button { font:inherit; color:var(--text); background:var(--cell); border:1px solid #2c3641; border-radius:10px; cursor:pointer; }
+  select, .actions button { padding:10px 14px; }
+  #score { display:flex; justify-content:space-between; margin:16px 0; color:var(--muted); }
+  #status { min-height:1.5em; margin-bottom:12px; font-size:1.2rem; }
+  #board { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .cell { aspect-ratio:1; font-size:3.5rem; font-weight:700; }
+  .cell.X { color:var(--x); }
+  .cell.O { color:var(--o); }
+  .cell.win { background:#2e4a3a; border-color:#66bb6a; }
+  .actions { display:flex; gap:8px; justify-content:center; margin-top:16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>X O</h1>
+  <select id="mode" aria-label="Game mode">
+    <option value="two">2 players</option>
+    <option value="easy">vs Computer (easy)</option>
+    <option value="hard">vs Computer (unbeatable)</option>
+  </select>
+  <div id="score"><span>X: <b id="sx">0</b></span><span>Draws: <b id="sd">0</b></span><span>O: <b id="so">0</b></span></div>
+  <p id="status" aria-live="polite"></p>
+  <div id="board"></div>
+  <div class="actions">
+    <button id="again">New round</button>
+    <button id="reset">Reset score</button>
+  </div>
+</main>
+<script>
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const $ = id => document.getElementById(id);
+let board, turn, over, timer, starter = 'X';
+let score = { X:0, O:0, D:0 };
+
+const cells = Array.from({ length:9 }, (_, i) => {
+  const b = document.createElement('button');
+  b.className = 'cell';
+  b.onclick = () => {
+    if (!over && !board[i] && !computerTurn()) play(i);
+  };
+  $('board').appendChild(b);
+  return b;
+});
+
+const computerTurn = () => $('mode').value !== 'two' && turn === 'O';
+const winningLine = b => LINES.find(([x,y,z]) => b[x] && b[x] === b[y] && b[x] === b[z]);
+const free = b => b.map((v, i) => v ? null : i).filter(i => i !== null);
+
+// Score from O's point of view; faster wins and slower losses are preferred.
+function minimax(b, player, depth) {
+  const line = winningLine(b);
+  if (line) return b[line[0]] === 'O' ? 10 - depth : depth - 10;
+  if (!free(b).length) return 0;
+  const scores = free(b).map(i => {
+    b[i] = player;
+    const s = minimax(b, player === 'O' ? 'X' : 'O', depth + 1);
+    b[i] = '';
+    return s;
+  });
+  return player === 'O' ? Math.max(...scores) : Math.min(...scores);
+}
+
+function computerMove() {
+  const open = free(board);
+  if ($('mode').value === 'easy') return open[Math.floor(Math.random() * open.length)];
+  let best = -Infinity, moves = [];
+  for (const i of open) {
+    board[i] = 'O';
+    const s = minimax(board, 'X', 1);
+    board[i] = '';
+    if (s > best) { best = s; moves = [i]; }
+    else if (s === best) moves.push(i);
+  }
+  return moves[Math.floor(Math.random() * moves.length)];
+}
+
+function play(i) {
+  board[i] = turn;
+  const line = winningLine(board);
+  if (line) {
+    over = true;
+    score[turn]++;
+    line.forEach(c => cells[c].classList.add('win'));
+  } else if (!free(board).length) {
+    over = true;
+    score.D++;
+  } else {
+    turn = turn === 'X' ? 'O' : 'X';
+  }
+  render(line);
+  queueComputer();
+}
+
+function queueComputer() {
+  if (!over && computerTurn()) timer = setTimeout(() => play(computerMove()), 350);
+}
+
+function render(line) {
+  cells.forEach((c, i) => {
+    c.textContent = board[i];
+    c.classList.toggle('X', board[i] === 'X');
+    c.classList.toggle('O', board[i] === 'O');
+    c.setAttribute('aria-label', `Cell ${i + 1}: ${board[i] || 'empty'}`);
+  });
+  $('status').textContent = over ? (line ? `${turn} wins!` : "It's a draw") : `${turn}'s turn`;
+  $('sx').textContent = score.X;
+  $('so').textContent = score.O;
+  $('sd').textContent = score.D;
+}
+
+function newRound() {
+  clearTimeout(timer);
+  board = Array(9).fill('');
+  turn = starter;
+  starter = starter === 'X' ? 'O' : 'X';
+  over = false;
+  cells.forEach(c => c.classList.remove('win'));
+  render();
+  queueComputer();
+}
+
+function resetAll() {
+  score = { X:0, O:0, D:0 };
+  starter = 'X';
+  newRound();
+}
+
+$('again').onclick = newRound;
+$('reset').onclick = resetAll;
+$('mode').onchange = resetAll;
+newRound();
+</script>
+</body>
+</html>
