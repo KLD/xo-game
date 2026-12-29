@@ -31,7 +31,7 @@
   .actions { display:flex; gap:8px; justify-content:center; margin-top:16px; }
   #loader { position:fixed; inset:0; display:grid; place-content:center; grid-template-columns:repeat(3,14px); gap:6px; transition:opacity .3s, visibility .3s; }
   #loader i { width:14px; height:14px; border-radius:4px; background:var(--x); animation:pulse .9s ease-in-out infinite; }
-  .ready #loader { opacity:0; visibility:hidden; }
+  .ready #loader, .picking #loader { opacity:0; visibility:hidden; }
   body:not(.ready) main { visibility:hidden; }
   .ready .slide { animation:slide .5s cubic-bezier(.22,1,.36,1) backwards; animation-delay:var(--d); }
   .ready .cell { animation:pop .55s cubic-bezier(.34,1.56,.64,1) backwards; animation-delay:calc(.9s + var(--wave) * .12s); }
@@ -42,11 +42,35 @@
   @media (prefers-reduced-motion: reduce) {
     .ready .slide, .ready .cell, #loader i, .cell svg, .cell svg *, #flash { animation:none !important; }
   }
+  .icon { width:1.1em; height:1.1em; vertical-align:-.18em; fill:none; stroke:currentColor; stroke-width:12; stroke-linecap:round; stroke-linejoin:round; }
+  .cell svg { stroke-linejoin:round; stroke-width:11 !important; }
+  .X { color:var(--x); }
+  .O { color:var(--o); }
+  #picker { position:fixed; inset:0; z-index:1; display:none; overflow:auto; padding:16px; background:var(--bg); text-align:center; }
+  .picking #picker { display:flex; animation:slide .5s cubic-bezier(.22,1,.36,1); }
+  #picker > div { margin:auto; width:100%; max-width:360px; }
+  #picker h3 { margin:20px 0 8px; }
+  .shapes { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
+  .shapes button { aspect-ratio:1; min-width:0; font-size:1.8rem; color:inherit; }
+  .shapes button[aria-pressed="true"] { border:2px solid currentColor; background:#2c3845; }
+  .shapes button:disabled { opacity:.2; cursor:default; }
+  #start { margin-top:24px; padding:12px 40px; }
+  @media (prefers-reduced-motion: reduce) { .picking #picker { animation:none; } }
 </style>
 </head>
 <body>
 <div id="loader" role="status" aria-label="Loading"><i style="animation-delay:0.0s"></i><i style="animation-delay:0.1s"></i><i style="animation-delay:0.2s"></i><i style="animation-delay:0.1s"></i><i style="animation-delay:0.2s"></i><i style="animation-delay:0.3s"></i><i style="animation-delay:0.2s"></i><i style="animation-delay:0.3s"></i><i style="animation-delay:0.4s"></i></div>
 <div id="flash" aria-hidden="true"></div>
+<section id="picker" aria-label="Choose shapes">
+  <div>
+    <h2>Choose your shapes</h2>
+    <h3 class="X">Blue player</h3>
+    <div class="shapes X" id="pickX"></div>
+    <h3 class="O">Yellow player</h3>
+    <div class="shapes O" id="pickO"></div>
+    <button id="start">Start</button>
+  </div>
+</section>
 <main inert>
   <h1 class="slide" style="--d:0s">X O</h1>
   <select class="slide" style="--d:.1s" id="mode" aria-label="Game mode">
@@ -54,20 +78,31 @@
     <option value="easy">vs Computer (easy)</option>
     <option value="hard">vs Computer (unbeatable)</option>
   </select>
-  <div class="slide" style="--d:.2s" id="score"><span>X: <b id="sx">0</b></span><span>Draws: <b id="sd">0</b></span><span>O: <b id="so">0</b></span></div>
+  <div class="slide" style="--d:.2s" id="score"><span><span class="X" id="ix"></span> <b id="sx">0</b></span><span>Draws: <b id="sd">0</b></span><span><span class="O" id="io"></span> <b id="so">0</b></span></div>
   <p class="slide" style="--d:.3s" id="status" aria-live="polite"></p>
   <div id="board"></div>
   <div class="actions slide" style="--d:.4s">
     <button id="again">New round</button>
     <button id="reset">Reset score</button>
+    <button id="change">Shapes</button>
   </div>
 </main>
 <script>
 const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
-const MARKS = {
-  X: '<svg viewBox="0 0 100 100" aria-hidden="true"><path pathLength="1" d="M18 18L82 82"/><path pathLength="1" d="M82 18L18 82"/></svg>',
-  O: '<svg viewBox="0 0 100 100" aria-hidden="true"><circle pathLength="1" cx="50" cy="50" r="34" transform="rotate(-90 50 50)"/></svg>'
+const SHAPES = {
+  Cross: ['M18 18L82 82', 'M82 18L18 82'],
+  Circle: ['M50 16a34 34 0 1 1 -.1 0'],
+  Triangle: ['M50 14L86 80H14Z'],
+  Square: ['M20 20H80V80H20Z'],
+  Diamond: ['M50 10L84 50L50 90L16 50Z'],
+  Star: ['M50 10L61 37L90 39L68 58L75 86L50 71L25 86L32 58L10 39L39 37Z'],
+  Heart: ['M50 84C22 64 10 49 14 33C19 15 41 14 50 31C59 14 81 15 86 33C90 49 78 64 50 84Z'],
+  Hexagon: ['M50 12L83 31V69L50 88L17 69V31Z'],
+  Lightning: ['M58 8L22 56H47L40 92L78 40H52Z'],
+  Moon: ['M62 14C36 16 18 34 18 53C18 73 34 88 54 88C68 88 80 80 85 68C64 74 44 62 44 42C44 30 51 20 62 14Z']
 };
+const chosen = { X:'Cross', O:'Circle' };
+const icon = (name, cls) => `<svg class="${cls || ''}" viewBox="0 0 100 100" aria-hidden="true">${SHAPES[name].map(d => `<path pathLength="1" d="${d}"/>`).join('')}</svg>`;
 const $ = id => document.getElementById(id);
 let board, turn, over, timer, starter = 'X';
 let score = { X:0, O:0, D:0 };
@@ -142,13 +177,16 @@ function render(line) {
     // Redraw only new marks, so earlier ones don't animate again.
     if (c.dataset.mark !== board[i]) {
       c.dataset.mark = board[i];
-      c.innerHTML = MARKS[board[i]] || '';
+      c.innerHTML = board[i] ? icon(chosen[board[i]]) : '';
     }
     c.classList.toggle('X', board[i] === 'X');
     c.classList.toggle('O', board[i] === 'O');
-    c.setAttribute('aria-label', `Cell ${i + 1}: ${board[i] || 'empty'}`);
+    c.setAttribute('aria-label', `Cell ${i + 1}: ${chosen[board[i]] || 'empty'}`);
   });
-  $('status').textContent = over ? (line ? `${turn} wins!` : "It's a draw") : `${turn}'s turn`;
+  const who = `<span class="${turn}" role="img" aria-label="${chosen[turn]}">${icon(chosen[turn], 'icon')}</span>`;
+  $('status').innerHTML = over ? (line ? `${who} wins!` : "It's a draw") : `${who}'s turn`;
+  $('ix').innerHTML = icon(chosen.X, 'icon');
+  $('io').innerHTML = icon(chosen.O, 'icon');
   $('sx').textContent = score.X;
   $('so').textContent = score.O;
   $('sd').textContent = score.D;
@@ -177,14 +215,50 @@ $('reset').onclick = resetAll;
 $('mode').onchange = resetAll;
 newRound();
 
-// Show the loader briefly, then play the intro once.
-setTimeout(() => {
+const picks = ['X', 'O'].flatMap(player => Object.keys(SHAPES).map(name => {
+  const b = document.createElement('button');
+  b.innerHTML = icon(name, 'icon');
+  b.title = name;
+  b.setAttribute('aria-label', name);
+  b.onclick = () => { chosen[player] = name; markPicks(); };
+  $('pick' + player).appendChild(b);
+  return { b, player, name };
+}));
+
+// Highlight each choice and block the other player's shape.
+function markPicks() {
+  for (const { b, player, name } of picks) {
+    b.setAttribute('aria-pressed', chosen[player] === name);
+    b.disabled = chosen[player === 'X' ? 'O' : 'X'] === name;
+  }
+}
+
+function openPicker() {
+  markPicks();
+  document.querySelector('main').inert = true;
+  document.body.classList.add('picking');
+}
+
+$('change').onclick = openPicker;
+$('start').onclick = () => {
+  const main = document.querySelector('main');
+  document.body.classList.remove('picking');
+  cells.forEach(c => delete c.dataset.mark);
+  render(over && winningLine(board));
+  if (document.body.classList.contains('ready')) {
+    main.inert = false;
+    return;
+  }
+  // First start: play the intro once.
   document.body.classList.add('ready');
   setTimeout(() => {
     document.body.classList.add('done');
-    document.querySelector('main').inert = false;
+    main.inert = false;
   }, 2000);
-}, 900);
+};
+
+// Show the loader briefly, then the shape picker.
+setTimeout(openPicker, 900);
 </script>
 </body>
 </html>
